@@ -245,6 +245,7 @@ type GatewaySaleRow = {
   shaparak_reference?: string | null
   rejection_note?: string | null
   referrers?: Array<{ user_id?: number; user?: { id?: number; name: string }; share_percent?: string; commission_percent?: string }>
+  referrer_rate_percent?: string
   transactions?: Array<{ id: number; amount: string; profit: string; status: string; authority?: string | null; paid_at?: string | null; product_type?: string | null }>
   gateway?: {
     id?: number
@@ -328,10 +329,20 @@ const MANAGER_KIND: Record<(typeof MANAGER_ORDER)[number], PartyTreeNode['kind']
   sales_manager: 'sales',
 }
 
+/** e.g. «۲٪ از کل سود» or, for a split referral, «سهم ۶۰٪ · ۱.۲٪ از کل سود». */
+function referrerMeta(t: (key: string) => string, rate: number | null, sharePercent?: string): string | undefined {
+  const share = sharePercent ? Number(sharePercent) : 100
+  const split = share < 100 ? `${t('gwReferrerSplit')} ${percent(share)}` : undefined
+  if (rate === null || rate <= 0) return split
+  const ofTotal = `${percent((rate * share) / 100)} ${t('gwReferrerOfTotalProfit')}`
+  return split ? `${split} · ${ofTotal}` : ofTotal
+}
+
 function buildPartyTree(row: GatewaySaleRow, t: (key: string) => string, repRole: string): PartyTreeNode[] {
   const reps = row.representatives ?? []
   const hasPerRepReferrer = reps.some((rep) => (rep.referred_by ?? []).length > 0)
   const stored = saleReferrers(row)
+  const rate = row.referrer_rate_percent != null ? Number(row.referrer_rate_percent) : null
 
   const repNodes: PartyTreeNode[] = reps.map((rep, index) => {
     const repId = rep.user_id ?? rep.user?.id ?? index
@@ -342,14 +353,14 @@ function buildPartyTree(row: GatewaySaleRow, t: (key: string) => string, repRole
         key: `ref-${repId}-${r.user_id}`,
         role: t('gwReferrerOf'),
         name: r.name ?? '—',
-        meta: r.share_percent && Number(r.share_percent) < 100 ? percent(r.share_percent) : undefined,
+        meta: referrerMeta(t, rate, r.share_percent),
         kind: 'referrer' as const,
       })),
       ...fallback.map((r) => ({
         key: `ref-${repId}-${r.userId}`,
         role: t('gwReferrerOf'),
         name: r.name,
-        meta: r.sharePercent && Number(r.sharePercent) < 100 ? percent(r.sharePercent) : undefined,
+        meta: referrerMeta(t, rate, r.sharePercent),
         kind: 'referrer' as const,
       })),
     ]
@@ -357,7 +368,7 @@ function buildPartyTree(row: GatewaySaleRow, t: (key: string) => string, repRole
       key: `rep-${repId}`,
       role: repRole,
       name: rep.user?.name ?? '—',
-      meta: percent(rep.share_percent),
+      meta: `${t('gwRepShareOf')} ${percent(rep.share_percent)}`,
       kind: 'rep',
       children: children.length ? children : undefined,
     }
@@ -431,6 +442,9 @@ function SalePartiesTree({ sale, repRole }: { sale: GatewaySaleRow; repRole: str
   return (
     <div className="overflow-x-auto" data-testid="gateway-parties-tree">
       <PartyTreeBranch nodes={nodes} depth={0} />
+      {saleReferrers(sale).length > 0 && (
+        <p className="mt-3 mb-0 text-xs text-mute leading-5" data-testid="gateway-referrer-note">{t('gwReferrerNote')}</p>
+      )}
     </div>
   )
 }
