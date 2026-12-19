@@ -280,10 +280,159 @@ type GatewaySaleRow = {
     company_name?: string
     document_urls?: Record<string, string | null>
   }
-  representatives?: Array<{ user_id?: number; user?: { id?: number; name: string }; share_percent: string }>
+  representatives?: Array<{
+    user_id?: number
+    user?: { id?: number; name: string; mobile?: string }
+    share_percent: string
+    referred_by?: Array<{ user_id: number; name?: string | null; mobile?: string | null; share_percent?: string }>
+  }>
   managers?: Array<{ user_id?: number; user?: { id?: number; name: string }; role?: { name: string; slug: string }; commission_percent?: string }>
   reviews?: Array<{ id: number; stage: string; decision: string; note?: string | null; reference?: string | null; created_at: string; actor?: { name: string } | null }>
   commissions?: Array<{ id: number; commission_percent: string; commission_amount: string; role?: { name: string } }>
+}
+
+type SaleReferrer = { userId: number | string; name: string; sharePercent?: string }
+
+/** Referrers recorded on the sale; falls back to each representative's own referrer. */
+function saleReferrers(row: GatewaySaleRow): SaleReferrer[] {
+  const stored = (row.referrers ?? [])
+    .map((r) => ({ userId: r.user_id ?? r.user?.id ?? '', name: r.user?.name ?? '', sharePercent: r.share_percent }))
+    .filter((r) => r.name)
+  if (stored.length > 0) return stored
+  const seen = new Set<string>()
+  const out: SaleReferrer[] = []
+  for (const rep of row.representatives ?? []) {
+    for (const ref of rep.referred_by ?? []) {
+      const key = String(ref.user_id)
+      if (seen.has(key) || !ref.name) continue
+      seen.add(key)
+      out.push({ userId: ref.user_id, name: ref.name, sharePercent: ref.share_percent })
+    }
+  }
+  return out
+}
+
+type PartyTreeNode = {
+  key: string
+  role: string
+  name: string
+  meta?: string
+  kind: 'senior' | 'development' | 'sales' | 'rep' | 'referrer'
+  children?: PartyTreeNode[]
+}
+
+const MANAGER_ORDER = ['senior_manager', 'development_manager', 'sales_manager'] as const
+const MANAGER_KIND: Record<(typeof MANAGER_ORDER)[number], PartyTreeNode['kind']> = {
+  senior_manager: 'senior',
+  development_manager: 'development',
+  sales_manager: 'sales',
+}
+
+function buildPartyTree(row: GatewaySaleRow, t: (key: string) => string, repRole: string): PartyTreeNode[] {
+  const reps = row.representatives ?? []
+  const hasPerRepReferrer = reps.some((rep) => (rep.referred_by ?? []).length > 0)
+  const stored = saleReferrers(row)
+
+  const repNodes: PartyTreeNode[] = reps.map((rep, index) => {
+    const repId = rep.user_id ?? rep.user?.id ?? index
+    const refs = (rep.referred_by ?? []).filter((r) => r.name)
+    const fallback = !hasPerRepReferrer && reps.length === 1 ? stored : []
+    const children: PartyTreeNode[] = [
+      ...refs.map((r) => ({
+        key: `ref-${repId}-${r.user_id}`,
+        role: t('gwReferrerOf'),
+        name: r.name ?? '—',
+        meta: r.share_percent && Number(r.share_percent) < 100 ? percent(r.share_percent) : undefined,
+        kind: 'referrer' as const,
+      })),
+      ...fallback.map((r) => ({
+        key: `ref-${repId}-${r.userId}`,
+        role: t('gwReferrerOf'),
+        name: r.name,
+        meta: r.sharePercent && Number(r.sharePercent) < 100 ? percent(r.sharePercent) : undefined,
+        kind: 'referrer' as const,
+      })),
+    ]
+    return {
+      key: `rep-${repId}`,
+      role: repRole,
+      name: rep.user?.name ?? '—',
+      meta: percent(rep.share_percent),
+      kind: 'rep',
+      children: children.length ? children : undefined,
+    }
+  })
+
+  // Multi-rep sale with referrers but no per-rep mapping: show them as a sibling group.
+  if (!hasPerRepReferrer && reps.length !== 1 && stored.length > 0) {
+    repNodes.push({
+      key: 'referrers',
+      role: t('gwTreeReferrers'),
+      name: stored.map((r) => r.name).join('، '),
+      kind: 'referrer',
+    })
+  }
+
+  const managers = MANAGER_ORDER
+    .map((slug) => {
+      const m = (row.managers ?? []).find((item) => item.role?.slug === slug)
+      return m ? { slug, role: m.role?.name ?? t(`role_${slug}`), name: m.user?.name ?? '—' } : null
+    })
+    .filter((m): m is { slug: (typeof MANAGER_ORDER)[number]; role: string; name: string } => m !== null)
+
+  let level: PartyTreeNode[] = repNodes
+  for (let i = managers.length - 1; i >= 0; i--) {
+    const m = managers[i]
+    level = [{ key: `mgr-${m.slug}`, role: m.role, name: m.name, kind: MANAGER_KIND[m.slug], children: level.length ? level : undefined }]
+  }
+  return level
+}
+
+const PARTY_KIND_STYLE: Record<PartyTreeNode['kind'], string> = {
+  senior: 'bg-acc text-white',
+  development: 'bg-prim text-white',
+  sales: 'bg-info text-white',
+  rep: 'bg-ok text-white',
+  referrer: 'bg-warn text-white',
+}
+
+function PartyTreeBranch({ nodes, depth }: { nodes: PartyTreeNode[]; depth: number }) {
+  return (
+    <ul className={depth === 0 ? 'space-y-2' : 'ms-4 ps-5 space-y-2 mt-2'}>
+      {nodes.map((node, index) => (
+        <li key={node.key} className="relative" data-testid={`party-node-${node.kind}`}>
+          {depth > 0 && (
+            <>
+              <span aria-hidden className={`absolute -start-5 -top-2 border-s-2 border-line ${index === nodes.length - 1 ? 'h-8' : 'bottom-0'}`} />
+              <span aria-hidden className="absolute -start-5 top-6 w-5 border-t-2 border-line" />
+            </>
+          )}
+          <div className={`inline-flex max-w-full items-center gap-2.5 rounded-xl border px-3 py-2 ${node.kind === 'referrer' ? 'border-warn/40 bg-warnsoft/40' : 'border-line bg-surface2/40'}`}>
+            <span className={`w-2.5 h-2.5 shrink-0 rounded-full ${PARTY_KIND_STYLE[node.kind]}`} />
+            <div className="min-w-0">
+              <div className="text-[11px] text-mute leading-4">{node.role}</div>
+              <div className="font-semibold text-ink text-sm break-words">
+                {node.name}
+                {node.meta && <span className="ms-1.5 text-xs font-medium text-mute">({node.meta})</span>}
+              </div>
+            </div>
+          </div>
+          {node.children && <PartyTreeBranch nodes={node.children} depth={depth + 1} />}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function SalePartiesTree({ sale, repRole }: { sale: GatewaySaleRow; repRole: string }) {
+  const { t } = useApp()
+  const nodes = buildPartyTree(sale, t, repRole)
+  if (nodes.length === 0) return <p className="text-sm text-mute m-0">{t('gwTreeEmpty')}</p>
+  return (
+    <div className="overflow-x-auto" data-testid="gateway-parties-tree">
+      <PartyTreeBranch nodes={nodes} depth={0} />
+    </div>
+  )
 }
 
 function GatewayTable({
@@ -313,6 +462,7 @@ function GatewayTable({
             <th>{t(saleColKey(productOriented))}</th>
             <th>{t('customer')}</th>
             <th>{t('reps')}</th>
+            <th>{t('gwReferrerCol')}</th>
             <th>{moneyHeader(t(myProfitKey(productOriented)))}</th>
             <th>{t('status')}</th>
             <th>{t('soldAt')}</th>
@@ -334,6 +484,9 @@ function GatewayTable({
               </td>
               <td>{row.customer?.name ?? '—'}</td>
               <td>{row.representatives?.map((r) => `${r.user?.name} (${percent(r.share_percent)})`).join('، ') || '—'}</td>
+              <td data-testid="gateway-referrer-cell">
+                {saleReferrers(row).map((r) => (r.sharePercent && Number(r.sharePercent) < 100 ? `${r.name} (${percent(r.sharePercent)})` : r.name)).join('، ') || '—'}
+              </td>
               <td className="font-semibold text-ok">{money(row.my_commission_total ?? 0)}</td>
               <td><Badge tone={gatewayTone(row.status)}>{label(row.status)}</Badge></td>
               <td><DateTimeText value={row.sold_at} /></td>
@@ -539,16 +692,7 @@ function GatewayReviewModal({
             )}
           </div>
           {!editing ? (
-            <div className="grid sm:grid-cols-2 gap-3 text-sm">
-              <div>
-                <div className="text-xs text-mute mb-1">{t('reps')}</div>
-                <div>{sale.representatives?.map((r) => `${r.user?.name} (${percent(r.share_percent)})`).join('، ') || '—'}</div>
-              </div>
-              <div>
-                <div className="text-xs text-mute mb-1">{t('gwManagers')}</div>
-                <div>{sale.managers?.map((m) => `${m.role?.name ?? '—'}: ${m.user?.name ?? '—'}`).join('، ') || '—'}</div>
-              </div>
-            </div>
+            <SalePartiesTree sale={sale} repRole={t('gwTreeRep')} />
           ) : (
             <div className="space-y-4">
               <div className="space-y-2">
@@ -712,22 +856,9 @@ function ProductSaleReviewModal({ sale, onClose }: { sale: GatewaySaleRow; onClo
             {t('soldAt')}: <DateTimeText value={sale.sold_at} />
           </div>
         )}
-        <div className="rounded-xl border border-line p-4 space-y-3">
+        <div className="rounded-xl border border-line p-4 space-y-3" data-testid="gateway-parties">
           <div className="font-semibold">{t('gwPartiesTitle')}</div>
-          <div className="grid sm:grid-cols-2 gap-3 text-sm">
-            <div>
-              <div className="text-xs text-mute mb-1">{t('productSaleOwners')}</div>
-              <div>{sale.representatives?.map((r) => `${r.user?.name} (${percent(r.share_percent)})`).join('، ') || '—'}</div>
-            </div>
-            <div>
-              <div className="text-xs text-mute mb-1">{t('productSaleReferrers')}</div>
-              <div>{sale.referrers?.map((r) => `${r.user?.name}${r.share_percent ? ` (${percent(r.share_percent)})` : ''}`).join('، ') || '—'}</div>
-            </div>
-            <div className="sm:col-span-2">
-              <div className="text-xs text-mute mb-1">{t('gwManagers')}</div>
-              <div>{sale.managers?.map((m) => `${m.role?.name ?? '—'}: ${m.user?.name ?? '—'}`).join('، ') || '—'}</div>
-            </div>
-          </div>
+          <SalePartiesTree sale={sale} repRole={t('gwTreeOwner')} />
         </div>
         {(sale.commissions?.length ?? 0) > 0 ? (
           <div>
