@@ -85,7 +85,7 @@ test.describe('لندینگ سازمان فروش فینونت', () => {
 
     // هدر / برند — بدون badge سازمان فروش
     await expect(page.getByRole('banner').getByRole('link', { name: 'فینونت', exact: true })).toBeVisible()
-    await expect(page.getByTestId('nav-register')).toBeVisible()
+    await expect(page.getByTestId('nav-login')).toBeVisible()
     await expect(page.getByRole('banner').locator('span.f-mono', { hasText: 'سازمان فروش' })).toHaveCount(0)
     await expect(page.getByRole('banner')).not.toContainText('رشدلَب')
     await expect(page.getByRole('banner')).not.toContainText('تعرفه')
@@ -95,7 +95,7 @@ test.describe('لندینگ سازمان فروش فینونت', () => {
     await expect(page.locator('#top')).toContainText('فروش پلکانی')
     await expect(page.locator('#top')).not.toContainText('با نرخ رسمی سازمان تصمیم بگیر')
     await expect(page.locator('#top')).not.toContainText('چندسطحی')
-    await expect(page.getByTestId('hero-activate')).toBeVisible()
+    await expect(page.getByTestId('hero-login')).toBeVisible()
     await expect(page.getByTestId('hero-calc')).toBeVisible()
     await expect(page.locator('#top')).not.toContainText('آزمایشگاه بازاریابی')
     await expect(page.locator('#top')).not.toContainText('پروندهٔ شماره')
@@ -175,12 +175,17 @@ test.describe('لندینگ سازمان فروش فینونت', () => {
     await expect(page.getByText(/فرم شمارهٔ ۰۰۱/)).toHaveCount(0)
   })
 
-  test('دکمه‌های عضویت به ثبت‌نام می‌روند', async ({ page }) => {
+  test('دکمه‌های «ورود» به صفحهٔ ورود می‌روند', async ({ page }) => {
     await mockLandingApis(page)
-    await page.goto('/')
-    await page.getByTestId('hero-activate').click()
-    await expect(page).toHaveURL(/\/register/)
-    await expect(page.getByTestId('register-ref-gate')).toBeVisible()
+    for (const id of ['nav-login', 'hero-login', 'why-login']) {
+      await page.goto('/')
+      await expect(page.getByTestId('lab-landing')).not.toContainText('شروع عضویت')
+      const button = page.getByTestId(id)
+      await expect(button).toHaveText(/^ورود( ←)?$/)
+      await button.click()
+      await expect(page).toHaveURL(/\/login$/)
+      await expect(page.getByTestId('login-submit')).toBeVisible()
+    }
   })
 
   test('ماشین‌حساب سود و CTA', async ({ page }) => {

@@ -114,7 +114,7 @@ const FAQS = [
   ['عضویت رایگان است؟', 'بله. ثبت‌نام و ورود به پنل سازمان فروش رایگان است. درآمد از سهم فروش واقعی شکل می‌گیرد، نه از حق عضویت یا تمدید پنهان.'],
   ['پورسانت چطور محاسبه می‌شود؟', 'هر نقش نرخ پایهٔ مشخصی روی سود فروش دارد. بعضی نقش‌ها با رسیدن به حد نصاب ماهانه، سهم پاداش اضافه هم می‌گیرند. جزئیات را در ماشین‌حساب همین صفحه می‌بینی.'],
   ['نقش معرف چیست؟', 'معرف سهم جداگانه‌ای از کل سود همان فروش می‌گیرد؛ این سهم از برش نماینده کم نمی‌شود و یک‌بار برای هر معرف لحاظ می‌شود.'],
-  ['برای شروع چه چیزی لازم است؟', 'یک کد معرف معتبر. با دکمهٔ عضویت وارد ثبت‌نام شو؛ اگر از قبل حساب داری، از ورود به پنل استفاده کن.'],
+  ['برای شروع چه چیزی لازم است؟', 'یک کد معرف معتبر. دکمهٔ «ورود» را بزن؛ اگر حساب داری همان‌جا وارد شو، وگرنه در همان صفحه «ثبت‌نام» را انتخاب کن.'],
   ['بعد از عضویت چه می‌بینم؟', 'داشبورد نقش فعال، گزارش فروش و سهم، کیف پول، و در صورت دسترسی، مدیریت تیم و محصولات. همه در همان پنل سازمان فروش.'],
 ] as const
 
@@ -351,12 +351,12 @@ export function LabLanding() {
             ))}
           </nav>
           <Link
-            to={REGISTER}
+            to={LOGIN}
             className="f-changa font-bold text-sm md:text-base px-4 md:px-6 py-2 border-2 border-[#15211b] shadow-[4px_4px_0_#15211b] hover:shadow-[1px_1px_0_#15211b] hover:translate-x-[3px] hover:translate-y-[3px] transition-all"
             style={{ background: RED, color: '#fff' }}
-            data-testid="nav-register"
+            data-testid="nav-login"
           >
-            شروع عضویت
+            ورود
           </Link>
         </div>
       </header>
@@ -382,12 +382,12 @@ export function LabLanding() {
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-4">
               <Link
-                to={REGISTER}
+                to={LOGIN}
                 className="f-changa font-bold text-lg px-8 py-3.5 border-2 border-[#15211b] shadow-[6px_6px_0_#15211b] hover:shadow-[2px_2px_0_#15211b] hover:translate-x-1 hover:translate-y-1 transition-all"
                 style={{ background: RED, color: '#fff' }}
-                data-testid="hero-activate"
+                data-testid="hero-login"
               >
-                شروع عضویت ←
+                ورود ←
               </Link>
               <a
                 href="#calc"
@@ -589,11 +589,12 @@ export function LabLanding() {
             <h2 className="f-lalezar font-normal text-4xl md:text-5xl leading-[1.2]">چرا فینونت؟ چون به مدل فروش شک نداریم.</h2>
             <p className="mt-6 leading-8 text-[#15211b]/70 text-sm md:text-base">بیشتر سیستم‌ها فقط وعده می‌دهند؛ اینجا پنل واقعی سازمان فروش را می‌بینی. این چهار دلیل پشت این اعتماد است:</p>
             <Link
-              to={REGISTER}
+              to={LOGIN}
               className="mt-8 inline-block f-changa font-bold px-7 py-3 border-2 border-[#15211b] shadow-[5px_5px_0_#15211b] hover:shadow-[1px_1px_0_#15211b] hover:translate-x-1 hover:translate-y-1 transition-all"
               style={{ background: GOLD }}
+              data-testid="why-login"
             >
-              شروع عضویت
+              ورود
             </Link>
           </Reveal>
           <div className="lg:col-span-8">
@@ -728,7 +729,7 @@ export function LabLanding() {
               </ul>
             </div>
           </div>
-          <div className="f-lalezar text-[18vw] md:text-[11rem] leading-[0.9] text-center text-outline opacity-20 select-none" aria-hidden>
+          <div className="f-lalezar text-[18vw] md:text-[11rem] leading-[0.9] text-center text-outline opacity-20 select-none pointer-events-none" aria-hidden>
             فینونت
           </div>
           <div className="flex flex-wrap justify-between gap-3 border-t border-[#15211b]/15 pt-6 f-mono text-[11px] text-[#15211b]/50">

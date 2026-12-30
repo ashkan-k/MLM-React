@@ -1,6 +1,6 @@
 import { Eye, EyeOff, Moon, Percent, Sun, Users, Wallet } from 'lucide-react'
 import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../contexts/AppContext'
 import { authApi } from '../lib/api'
 import { dashboardPath } from '../lib/roles'
@@ -158,6 +158,10 @@ export function LoginPage() {
               {t('loginSubmit')}
             </button>
           </form>
+          <div className="mt-6 pt-5 border-t border-line text-center">
+            <p className="text-sm text-mute m-0 mb-3">{t('loginNoAccount')}</p>
+            <Link to="/register" className="btn btn-outline btn-lg w-full" data-testid="login-register">{t('loginRegister')}</Link>
+          </div>
         </div>
       </div>
     </div>
